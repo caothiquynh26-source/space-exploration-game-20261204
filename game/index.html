@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Starlight Surveyor — a space exploration game</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #04081a;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: #dfeaff; }
+  #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+  /* ---- top resource bar ---- */
+  #topbar { position: fixed; top: 0; left: 0; right: 0; z-index: 5; display: flex; align-items: center;
+    gap: 18px; padding: 10px 16px; background: rgba(5, 10, 28, 0.82); border-bottom: 1px solid rgba(120,160,255,0.25);
+    backdrop-filter: blur(2px); }
+  #topbar.dim { opacity: 0.35; }
+  .brand { font-weight: 800; letter-spacing: 2px; font-size: 15px; color: #fff; white-space: nowrap; }
+  .brand span { color: #78dcff; }
+  .res { display: flex; align-items: center; gap: 7px; font-size: 14px; white-space: nowrap; }
+  .res .label { color: #8fa8d8; font-size: 11px; letter-spacing: 1px; }
+  .res .value { font-weight: 700; font-variant-numeric: tabular-nums; color: #fff; }
+  .fuel-wrap { display: flex; align-items: center; gap: 7px; }
+  .fuel-track { width: 130px; height: 12px; background: rgba(255,255,255,0.14); border-radius: 6px; overflow: hidden; }
+  #fuel-bar { height: 100%; width: 100%; background: linear-gradient(90deg, #37b6ff, #7fe3ff); border-radius: 6px;
+    transition: width 0.2s linear; }
+  #fuel-bar.low { background: linear-gradient(90deg, #ff5a3c, #ffb03c); }
+  .survey-wrap { display: flex; align-items: center; gap: 7px; }
+  .survey-track { width: 90px; height: 12px; background: rgba(255,255,255,0.14); border-radius: 6px; overflow: hidden; }
+  #survey-bar { height: 100%; width: 0%; background: linear-gradient(90deg, #3ddc78, #a8f0c0); border-radius: 6px;
+    transition: width 0.3s linear; }
+  .spacer { flex: 1; }
+  button { font-family: inherit; cursor: pointer; }
+  #mute-button { background: rgba(255,255,255,0.08); color: #dfeaff; border: 1px solid rgba(120,160,255,0.4);
+    border-radius: 6px; padding: 5px 10px; font-size: 12px; letter-spacing: 1px; }
+
+  /* ---- discovery log (right panel) ---- */
+  #log-panel { position: fixed; top: 58px; right: 14px; z-index: 5; width: 308px; max-height: 46vh;
+    overflow-y: auto; background: rgba(5, 10, 28, 0.78); border: 1px solid rgba(120,160,255,0.3);
+    border-radius: 10px; padding: 10px 12px; backdrop-filter: blur(2px); }
+  #log-panel h2 { margin: 0 0 8px; font-size: 12px; letter-spacing: 2px; color: #78dcff; }
+  #log-list { list-style: none; margin: 0; padding: 0; font-size: 12.5px; line-height: 1.45; }
+  #log-list li { padding: 6px 0; border-top: 1px solid rgba(120,160,255,0.14); }
+  #log-list li:first-child { border-top: none; }
+  #log-list li:first-child { color: #fff; }
+  .log-time { color: #78dcff; font-variant-numeric: tabular-nums; font-weight: 700; }
+  .log-empty { color: #8fa8d8 !important; }
+
+  /* ---- bottom-left hints ---- */
+  #hints { position: fixed; left: 14px; bottom: 12px; z-index: 5; font-size: 12px; line-height: 1.6;
+    color: rgba(223,234,255,0.85); background: rgba(5,10,28,0.6); border-radius: 8px; padding: 8px 12px; }
+  #hints b { color: #fff; }
+
+  /* ---- minimap (bottom-right) ---- */
+  #minimap-wrap { position: fixed; right: 14px; bottom: 12px; z-index: 5; text-align: right; }
+  #minimap-wrap .cap { font-size: 11px; letter-spacing: 2px; color: #8fa8d8; margin-bottom: 4px; }
+  #minimap { border: 1px solid rgba(120,160,255,0.4); border-radius: 6px; background: rgba(6,12,30,0.9); }
+
+  /* ---- scan prompt + button (bottom-centre) ---- */
+  #scan-zone { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 6;
+    display: flex; flex-direction: column; align-items: center; gap: 8px; }
+  #scan-prompt { display: none; font-size: 13px; font-weight: 600; color: #bfeaff;
+    background: rgba(5,10,28,0.8); border: 1px solid rgba(120,220,255,0.5); border-radius: 8px; padding: 6px 12px; }
+  #scan-prompt.visible { display: block; }
+  #scan-button { padding: 9px 22px; font-size: 14px; font-weight: 800; letter-spacing: 2px; color: #04101f;
+    background: linear-gradient(180deg, #8fe3ff, #37b6ff); border: none; border-radius: 8px; }
+  #scan-button:disabled { opacity: 0.35; cursor: default; }
+
+  /* ---- warnings ---- */
+  #dock-hint, #fuel-warning { display: none; position: fixed; left: 50%; transform: translateX(-50%);
+    top: 58px; z-index: 6; font-size: 13px; font-weight: 700; padding: 7px 14px; border-radius: 8px; }
+  #dock-hint { background: rgba(20,80,60,0.9); color: #a8f0c0; border: 1px solid #3ddc78; }
+  #fuel-warning { background: rgba(90,20,10,0.9); color: #ffb03c; border: 1px solid #ff5a3c; }
+  #dock-hint.visible, #fuel-warning.visible { display: block; }
+
+  /* ---- centre overlays ---- */
+  .overlay { position: fixed; inset: 0; z-index: 10; display: none; align-items: center; justify-content: center;
+    background: rgba(3, 6, 18, 0.55); }
+  .overlay.visible { display: flex; }
+  .panel { max-width: 620px; margin: 0 20px; text-align: center; background: rgba(6, 12, 32, 0.92);
+    border: 1px solid rgba(120,180,255,0.45); border-radius: 16px; padding: 34px 44px;
+    box-shadow: 0 0 60px rgba(60,120,255,0.25); }
+  .panel h1 { margin: 0 0 6px; font-size: 40px; letter-spacing: 4px; color: #fff; }
+  .panel h1 span { color: #78dcff; }
+  .panel h2 { margin: 0 0 10px; font-size: 30px; letter-spacing: 3px; color: #fff; }
+  .panel .sub { margin: 0 0 18px; font-size: 15px; color: #a9c2ee; line-height: 1.55; }
+  .panel .brief { text-align: left; font-size: 14px; line-height: 1.7; color: #dfeaff; margin: 0 auto 20px; max-width: 480px; }
+  .panel .brief b { color: #8fe3ff; }
+  .big-button { padding: 13px 34px; font-size: 17px; font-weight: 800; letter-spacing: 3px; color: #04101f;
+    background: linear-gradient(180deg, #8fe3ff, #37b6ff); border: none; border-radius: 10px; }
+  .big-button:hover { filter: brightness(1.12); }
+  .panel .keys { margin-top: 16px; font-size: 12.5px; color: #8fa8d8; line-height: 1.7; }
+  .panel .keys b { color: #dfeaff; }
+  .stats { font-size: 15px; font-weight: 700; color: #8fe3ff; margin: 0 0 20px; }
+</style>
+</head>
+<body>
+<canvas id="game" aria-label="Starlight Surveyor: pilot a survey ship across the Halcyon Sector, scan six worlds and log what you find"></canvas>
+<p id="status" role="status" aria-live="polite"></p>
+
+<div id="topbar">
+  <div class="brand">STARLIGHT <span>SURVEYOR</span></div>
+  <div class="res fuel-wrap"><span class="label">FUEL</span>
+    <div class="fuel-track"><div id="fuel-bar"></div></div><span class="value" id="fuel-text">100%</span></div>
+  <div class="res"><span class="label">He-3</span><span class="value" id="he3">0</span></div>
+  <div class="res"><span class="label">SURVEY DATA</span><span class="value" id="data">0</span></div>
+  <div class="res survey-wrap"><span class="label">SURVEY</span>
+    <div class="survey-track"><div id="survey-bar"></div></div><span class="value" id="survey">0%</span></div>
+  <div class="spacer"></div>
+  <div class="res"><span class="label">TIME</span><span class="value" id="clock">00:00</span></div>
+  <div class="res"><span class="label">BEST DATA</span><span class="value" id="best">0</span></div>
+  <button id="mute-button" type="button">SOUND: ON</button>
+</div>
+
+<div id="log-panel">
+  <h2>DISCOVERY LOG</h2>
+  <ul id="log-list"></ul>
+</div>
+
+<div id="hints">
+  <b>W / ↑</b> thrust &nbsp; <b>A D / ← →</b> steer &nbsp; <b>S / ↓</b> retro burn<br>
+  <b>Click</b> a planet to plot a course &nbsp; <b>E</b> scan in range &nbsp; <b>P</b> pause
+</div>
+
+<div id="minimap-wrap">
+  <div class="cap">SECTOR MAP</div>
+  <canvas id="minimap" width="190" height="140"></canvas>
+</div>
+
+<div id="scan-zone">
+  <div id="scan-prompt"></div>
+  <button id="scan-button" type="button" disabled>SCAN</button>
+</div>
+
+<div id="dock-hint">Docked at Halcyon Station — refuelling…</div>
+<div id="fuel-warning">LOW FUEL — return to Halcyon Station to refuel</div>
+
+<div class="overlay" id="overlay-title">
+  <div class="panel">
+    <h1>STARLIGHT <span>SURVEYOR</span></h1>
+    <p class="sub">A survey mission across the Halcyon Sector. Six worlds wait to be charted —<br>
+    and three strange signals that were never on any map.</p>
+    <p class="brief">
+      <b>Fly</b> the SSV Starlight with the keyboard, or click a planet and let the nav
+      computer plot the course. <b>Scan</b> each world in range to log its discovery and
+      bank survey data. <b>Watch your fuel</b> — thrust burns it, and only Halcyon Station
+      refills the tanks. Survey all <b>six worlds</b> to complete the mission.
+    </p>
+    <button class="big-button" id="start-button" type="button">START SURVEY</button>
+    <p class="keys"><b>W / ↑</b> thrust &nbsp; <b>A D</b> steer &nbsp; <b>S</b> retro burn &nbsp; <b>E</b> scan &nbsp; <b>P</b> pause &nbsp; <b>M</b> sound</p>
+  </div>
+</div>
+
+<div class="overlay" id="overlay-paused">
+  <div class="panel">
+    <h2>PAUSED</h2>
+    <p class="sub">The Starlight holds position. Press <b>P</b> or <b>Enter</b> to keep flying.</p>
+  </div>
+</div>
+
+<div class="overlay" id="overlay-won">
+  <div class="panel">
+    <h2>SECTOR SURVEY COMPLETE</h2>
+    <p class="sub">All six worlds of the Halcyon Sector are charted. The Starlight turns for home<br>
+    with a hold full of discoveries.</p>
+    <p class="stats" id="won-stats"></p>
+    <button class="big-button" id="restart-won-button" type="button">FLY AGAIN</button>
+    <p class="keys">Press <b>Enter</b> or <b>R</b> to fly again</p>
+  </div>
+</div>
+
+<div class="overlay" id="overlay-lost">
+  <div class="panel">
+    <h2>STRANDED</h2>
+    <p class="sub">Out of fuel, adrift in the dark between the stars. The survey ends here —<br>
+    next time, keep one eye on the tanks.</p>
+    <p class="stats" id="lost-stats"></p>
+    <button class="big-button" id="restart-lost-button" type="button">TRY AGAIN</button>
+    <p class="keys">Press <b>Enter</b> or <b>R</b> to try again</p>
+  </div>
+</div>
+
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
